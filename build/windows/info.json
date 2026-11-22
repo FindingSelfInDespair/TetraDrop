@@ -1,0 +1,15 @@
+{
+  "fixed": {
+    "file_version": "1.0.0"
+  },
+  "info": {
+    "0000": {
+      "ProductVersion": "1.0.0",
+      "CompanyName": "tetraquark",
+      "FileDescription": "Обмен файлами между телефоном и ПК по Wi-Fi",
+      "LegalCopyright": "© 2026 tetraquark",
+      "ProductName": "TetraDrop",
+      "Comments": "Локальный AirDrop для Windows через QR-код"
+    }
+  }
+}

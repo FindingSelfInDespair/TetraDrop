@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TetraDrop</title>
+</head>
+<body style="--wails-drop-target: drop;">
+  <div class="ambient-bg"></div>
+  <div class="bg-grid"></div>
+
+  <!-- Оверлей Drag & Drop -->
+  <div id="dragOverlay" class="drag-overlay">
+    <div class="drag-box">
+      <div class="drag-ring">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+      </div>
+      <h2>Отпустите файлы или папки</h2>
+      <p>Они сразу появятся на экране телефона (папки сожмутся в ZIP)</p>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Шапка -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3v12"/><path d="m8 11 4 4 4-4"/>
+            <path d="M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">TetraDrop</span>
+          <span class="brand-ver">1.0.0</span>
+        </div>
+      </div>
+
+      <div class="mode-switch" id="modeSwitch" data-mode="simple">
+        <div class="mode-thumb"></div>
+        <button class="mode-btn active" data-target="simple">Обычный</button>
+        <button class="mode-btn" data-target="pro">Профи</button>
+      </div>
+
+      <div class="top-actions">
+        <span id="vpnHintPill" class="vpn-pill hidden" title="На ПК активен VPN. Если телефон не открывает страницу — отключи VPN или разреши локальную сеть">
+          <span class="dot"></span>
+          <span>VPN</span>
+        </span>
+
+        <button id="soundBtn" class="icon-btn" title="Звук уведомлений">
+          <svg id="soundIconOn" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+          </svg>
+          <svg id="soundIconOff" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>
+          </svg>
+        </button>
+
+        <button id="refreshNetBtn" class="icon-btn" title="Обновить сеть">
+          <svg class="refresh-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/>
+            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+          </svg>
+        </button>
+
+        <button id="themeBtn" class="icon-btn" title="Сменить тему">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- ОБЫЧНЫЙ РЕЖИМ -->
+    <main id="simpleView" class="view-simple">
+      <!-- Левая панель подключения -->
+      <aside class="connect-panel">
+        <div id="connStatusChip" class="status-chip waiting">
+          <span class="status-dot"></span>
+          <span id="connStatusText">Ожидание телефона</span>
+        </div>
+
+        <div class="qr-stage" id="qrZoomTrigger" title="Нажми для увеличения">
+          <div class="qr-viewfinder">
+            <span class="vf tl"></span><span class="vf tr"></span>
+            <span class="vf bl"></span><span class="vf br"></span>
+            <div class="qr-frame">
+              <img id="qrImg" alt="QR Code" />
+              <div id="qrBeam" class="qr-beam"></div>
+            </div>
+          </div>
+          <div class="qr-zoom-badge">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              <line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/>
+            </svg>
+            <span>Увеличить</span>
+          </div>
+        </div>
+
+        <div class="url-pill">
+          <code id="qrUrlText" class="qr-url">http://...</code>
+          <button id="copyUrlBtn" class="btn-inline" title="Копировать адрес">Копировать</button>
+        </div>
+
+        <p class="connect-hint">Отсканируй камерой телефона в той же Wi-Fi сети — всё откроется в браузере.</p>
+
+        <div id="liveTransferBanner" class="live-transfer hidden">
+          <div class="live-meta">
+            <span id="liveTransferName" class="live-name">Передача...</span>
+            <span id="liveTransferSpeed" class="live-speed">0 МБ/с</span>
+          </div>
+          <div class="live-track"><div id="liveTransferFill" class="live-fill"></div></div>
+        </div>
+      </aside>
+
+      <!-- Правая рабочая область со вкладками -->
+      <section class="workspace-panel">
+        <div class="ws-header">
+          <div class="ws-tabs" id="wsTabs" data-tab="files">
+            <div class="ws-tab-line"></div>
+            <button class="ws-tab active" data-tab="files">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/>
+              </svg>
+              <span>Файлы</span>
+              <span id="filesCountBadge" class="tab-count hidden">0</span>
+            </button>
+            <button class="ws-tab" data-tab="chat">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+              </svg>
+              <span>Чат и ссылки</span>
+              <span id="chatUnreadDot" class="unread-dot hidden"></span>
+            </button>
+          </div>
+
+          <div id="filesHeaderActions" class="ws-actions">
+            <button id="pickFolderBtn" class="btn-soft">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+              <span>Папка</span>
+            </button>
+            <button id="pickFilesBtn" class="btn-primary-sm">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span>Отправить файлы</span>
+            </button>
+          </div>
+
+          <div id="chatHeaderActions" class="ws-actions hidden">
+            <button id="clearChatBtn" class="btn-soft hidden">Очистить чат</button>
+          </div>
+        </div>
+
+        <!-- Вкладка ФАЙЛЫ -->
+        <div id="tabFiles" class="ws-body">
+          <div class="section-block send-block">
+            <div class="sec-head">
+              <span class="sec-title">На телефон</span>
+              <button id="clearSharedBtn" class="btn-link hidden">Очистить</button>
+            </div>
+            <div id="sharedList" class="items-list"></div>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="section-block recv-block">
+            <div class="sec-head">
+              <span class="sec-title">Получено с телефона</span>
+              <button id="openFolderBtn" class="btn-link">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                <span>Открыть папку</span>
+              </button>
+            </div>
+            <div id="receivedList" class="items-list"></div>
+          </div>
+        </div>
+
+        <!-- Вкладка ЧАТ -->
+        <div id="tabChat" class="ws-body chat-body hidden">
+          <div id="chatFeed" class="chat-feed"></div>
+          <div class="chat-compose">
+            <input id="pcTextInput" type="text" placeholder="Вставь ссылку или напиши заметку для телефона..." />
+            <button id="sendTextBtn" class="btn-primary-sm">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+              </svg>
+              <span>Отправить</span>
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ПРОФИ РЕЖИМ -->
+    <main id="proView" class="view-pro hidden">
+      <div class="pro-col-left">
+        <div class="pro-card">
+          <div class="pro-card-head">
+            <span class="pro-title">Сетевой интерфейс</span>
+            <button id="fixFirewallBtn" class="btn-soft">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              <span>Брандмауэр</span>
+            </button>
+          </div>
+          <div id="netList" class="net-list"></div>
+        </div>
+
+        <div class="pro-card">
+          <span class="pro-title">Папка приёма</span>
+          <div class="folder-row">
+            <code id="saveDirText" class="folder-path">—</code>
+            <button id="chooseDirBtn" class="btn-soft">Изменить</button>
+          </div>
+        </div>
+
+        <div class="pro-card">
+          <div class="pro-card-head">
+            <span class="pro-title">Доступ и поведение</span>
+            <button id="regenTokenBtn" class="btn-link">Сбросить QR</button>
+          </div>
+          <label class="toggle-row">
+            <span>Защита токеном в ссылке</span>
+            <input type="checkbox" id="tokenToggle" checked />
+            <span class="switch"></span>
+          </label>
+          <label class="toggle-row">
+            <span>Запоминать QR после закрытия</span>
+            <input type="checkbox" id="persistTokenToggle" checked />
+            <span class="switch"></span>
+          </label>
+          <label class="toggle-row">
+            <span>Сворачивать в трей к часам</span>
+            <input type="checkbox" id="trayToggle" checked />
+            <span class="switch"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="pro-card pro-log-card">
+        <div class="pro-card-head">
+          <span class="pro-title">Журнал событий</span>
+          <button id="clearLogBtn" class="btn-link">Очистить</button>
+        </div>
+        <div id="proLogBox" class="log-box"></div>
+      </div>
+    </main>
+
+    <!-- Футер -->
+    <footer class="footer">
+      <button id="authorLink" class="author-btn">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/>
+        </svg>
+        <span>tetraquark</span>
+      </button>
+      <span id="modeFootLabel" class="foot-tag">Обычный режим</span>
+    </footer>
+  </div>
+
+  <!-- Модалка увеличенного QR -->
+  <div id="qrZoomModal" class="modal-backdrop">
+    <div class="qr-zoom-card">
+      <div class="qr-zoom-frame"><img id="qrZoomImg" alt="QR Large" /></div>
+      <code id="qrZoomUrl" class="qr-zoom-url"></code>
+      <button id="closeQrZoomBtn" class="btn-soft">Закрыть</button>
+    </div>
+  </div>
+
+  <!-- Модалка предпросмотра -->
+  <div id="previewModal" class="modal-backdrop">
+    <div class="preview-card">
+      <div class="preview-head">
+        <span id="previewTitle" class="preview-title">Просмотр</span>
+        <div class="ws-actions">
+          <button id="previewOpenSysBtn" class="btn-primary-sm">Открыть в системе</button>
+          <button id="closePreviewBtn" class="btn-soft">Закрыть</button>
+        </div>
+      </div>
+      <div class="preview-stage" id="previewStage"></div>
+    </div>
+  </div>
+
+  <div id="toastStack" class="toast-stack"></div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

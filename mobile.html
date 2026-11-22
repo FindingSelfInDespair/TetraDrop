@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>TetraDrop</title>
+  <style>
+    :root {
+      --bg: #0a0e17; --card: rgba(19, 27, 46, 0.88); --surface: #1b253d;
+      --border: rgba(255,255,255,0.09); --text: #f8fafc; --sec: #94a3b8;
+      --accent: #3b82f6; --accent2: #6366f1; --ok: #10b981; --err: #f43f5e;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--text);
+      padding: 16px 16px 46px; max-width: 540px; margin: 0 auto;
+      min-height: 100vh; position: relative; overflow-x: hidden;
+    }
+    body::before {
+      content: ""; position: fixed; top: -120px; left: 50%; transform: translateX(-50%);
+      width: 420px; height: 280px; border-radius: 50%; pointer-events: none; z-index: -1;
+      background: radial-gradient(circle, rgba(59,130,246,0.28), transparent 70%);
+      filter: blur(55px);
+    }
+
+    @keyframes cardEnter {
+      from { opacity: 0; transform: translateY(16px) scale(0.98); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes popItem {
+      from { opacity: 0; transform: translateY(8px) scale(0.97); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes pulseOnline {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.8); }
+    }
+    @keyframes shimmer {
+      0% { background-position: -200% 0; }
+      100% { background-position: 200% 0; }
+    }
+    @keyframes eqBar {
+      0%, 100% { transform: scaleY(0.35); }
+      50% { transform: scaleY(1); }
+    }
+
+    .header {
+      display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px;
+      animation: cardEnter 0.45s var(--ease) both;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .logo {
+      width: 38px; height: 38px; border-radius: 11px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      display: grid; place-items: center; font-weight: 800; font-size: 18px;
+      box-shadow: 0 6px 18px rgba(59,130,246,0.35);
+    }
+    .title { font-size: 18px; font-weight: 700; }
+    .sub { font-size: 12px; color: var(--sec); }
+    .head-right { display: flex; align-items: center; gap: 8px; }
+    .sound-toggle {
+      width: 32px; height: 32px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--card); color: var(--sec); display: grid; place-items: center;
+      font-size: 14px; cursor: pointer; transition: transform 0.15s var(--ease), color 0.2s;
+    }
+    .sound-toggle:active { transform: scale(0.9); }
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 11.5px; font-weight: 600; padding: 5px 10px; border-radius: 999px;
+      background: rgba(16,185,129,0.14); color: var(--ok); border: 1px solid rgba(16,185,129,0.3);
+    }
+    .status-dot {
+      width: 7px; height: 7px; border-radius: 50%; background: var(--ok);
+      animation: pulseOnline 1.8s infinite;
+    }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 20px; padding: 15px; margin-bottom: 14px;
+      backdrop-filter: blur(14px);
+      animation: cardEnter 0.5s var(--ease) both;
+    }
+    .card:nth-of-type(2) { animation-delay: 0.06s; }
+    .card:nth-of-type(3) { animation-delay: 0.12s; }
+    .card:nth-of-type(4) { animation-delay: 0.18s; }
+
+    .card-title {
+      font-size: 14px; font-weight: 700; margin-bottom: 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+
+    .upload-btn {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 7px; width: 100%; min-height: 112px;
+      border-radius: 15px; border: 2px dashed rgba(59,130,246,0.48);
+      background: rgba(59,130,246,0.08); color: var(--text);
+      font-size: 15px; font-weight: 600; cursor: pointer; text-align: center; padding: 16px;
+      transition: transform 0.18s var(--ease), background 0.2s, border-color 0.2s;
+    }
+    .upload-btn:active { transform: scale(0.96); background: rgba(59,130,246,0.18); border-color: var(--accent); }
+    .upload-hint { font-size: 12px; color: var(--sec); font-weight: 400; }
+    #fileInput { display: none; }
+
+    .prog-wrap {
+      overflow: hidden; max-height: 0; opacity: 0; margin-top: 0;
+      transition: max-height 0.35s var(--ease), opacity 0.25s ease, margin-top 0.25s ease;
+    }
+    .prog-wrap.active { max-height: 60px; opacity: 1; margin-top: 12px; }
+    .prog-meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--sec); margin-bottom: 6px; }
+    .prog-track { height: 8px; background: var(--surface); border-radius: 999px; overflow: hidden; }
+    .prog-fill {
+      height: 100%; width: 0%; border-radius: 999px;
+      background: linear-gradient(90deg, var(--accent), #38bdf8, var(--accent));
+      background-size: 200% 100%;
+      animation: shimmer 1.6s linear infinite;
+      transition: width 0.2s var(--ease);
+    }
+
+    .toast {
+      overflow: hidden; max-height: 0; opacity: 0; font-size: 13px; border-radius: 11px; font-weight: 500;
+      transition: all 0.3s var(--ease);
+    }
+    .toast.ok, .toast.err { max-height: 54px; opacity: 1; margin-top: 10px; padding: 9px 12px; }
+    .toast.ok { background: rgba(16,185,129,0.15); color: var(--ok); }
+    .toast.err { background: rgba(244,63,94,0.15); color: var(--err); }
+
+    .zip-all-btn {
+      display: none; text-decoration: none; font-size: 12px; font-weight: 600;
+      background: rgba(59,130,246,0.18); color: #93c5fd; padding: 5px 10px; border-radius: 9px;
+      transition: transform 0.15s var(--ease);
+    }
+    .zip-all-btn:active { transform: scale(0.94); }
+
+    .file-list { display: flex; flex-direction: column; gap: 8px; }
+    .empty { font-size: 13px; color: var(--sec); text-align: center; padding: 14px 6px; }
+    .file-item {
+      display: flex; align-items: center; gap: 10px;
+      background: var(--surface); border-radius: 13px; padding: 9px 10px;
+      transition: transform 0.18s var(--ease), background 0.2s;
+    }
+    .file-item.is-new { animation: popItem 0.38s var(--ease) both; }
+    .file-item:active { transform: scale(0.985); }
+
+    .thumb {
+      width: 42px; height: 42px; border-radius: 10px; flex-shrink: 0;
+      display: grid; place-items: center; font-size: 10px; font-weight: 800; overflow: hidden;
+      transition: transform 0.16s var(--ease);
+    }
+    .thumb.tap { cursor: pointer; }
+    .thumb.tap:active { transform: scale(0.9); }
+    .thumb img { width: 100%; height: 100%; object-fit: cover; }
+
+    .cat-pdf { background: rgba(239,68,68,0.2); color: #f87171; }
+    .cat-xls { background: rgba(16,185,129,0.2); color: #34d399; }
+    .cat-doc { background: rgba(59,130,246,0.2); color: #60a5fa; }
+    .cat-archive { background: rgba(245,158,11,0.2); color: #fbbf24; }
+    .cat-audio { background: rgba(236,72,153,0.2); color: #f472b6; }
+    .cat-video { background: rgba(139,92,246,0.22); color: #c4b5fd; }
+    .cat-folder { background: rgba(249,115,22,0.2); color: #fb923c; }
+    .cat-code { background: rgba(6,182,212,0.2); color: #22d3ee; }
+    .cat-other, .cat-image { background: rgba(148,163,184,0.18); color: #cbd5e1; }
+
+    .file-meta { flex: 1; min-width: 0; }
+    .file-name { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .file-size { font-size: 11.5px; color: var(--sec); margin-top: 2px; }
+    .file-btns { display: flex; gap: 6px; flex-shrink: 0; }
+    .dl-btn, .watch-btn {
+      text-decoration: none; font-size: 12px; font-weight: 600; padding: 7px 11px;
+      border-radius: 9px; border: none; cursor: pointer;
+      transition: transform 0.14s var(--ease), filter 0.15s;
+    }
+    .dl-btn:active, .watch-btn:active { transform: scale(0.92); }
+    .dl-btn { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; }
+    .watch-btn { background: rgba(139,92,246,0.22); color: #ddd6fe; }
+
+    /* Чат */
+    .chat-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; max-height: 220px; overflow-y: auto; }
+    .msg {
+      padding: 9px 11px; border-radius: 13px; font-size: 13px; line-height: 1.4;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .msg.is-new { animation: popItem 0.35s var(--ease) both; }
+    .msg.pc { background: var(--surface); border-bottom-left-radius: 4px; }
+    .msg.phone { background: rgba(59,130,246,0.2); border-bottom-right-radius: 4px; align-self: flex-end; max-width: 90%; }
+    .msg-head { display: flex; justify-content: space-between; gap: 10px; font-size: 10.5px; color: var(--sec); }
+    .msg-text { word-break: break-word; }
+    .msg-copy {
+      align-self: flex-start; font-size: 11px; background: rgba(255,255,255,0.08);
+      border: none; color: var(--text); padding: 4px 9px; border-radius: 7px; cursor: pointer;
+      transition: transform 0.12s var(--ease);
+    }
+    .msg-copy:active { transform: scale(0.92); }
+
+    .chat-compose { display: flex; gap: 8px; }
+    .chat-compose input {
+      flex: 1; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 11px; color: var(--text); padding: 10px 12px; font-size: 14px; outline: none;
+      transition: border-color 0.2s;
+    }
+    .chat-compose input:focus { border-color: var(--accent); }
+    .btn-send {
+      border: none; border-radius: 11px; padding: 0 16px; font-weight: 700; font-size: 13.5px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff;
+      transition: transform 0.14s var(--ease);
+    }
+    .btn-send:active { transform: scale(0.94); }
+
+    /* Плавный универсальный просмотрщик (фото, видео, аудио, текст) */
+    .viewer-modal {
+      position: fixed; inset: 0; z-index: 99;
+      background: rgba(5, 8, 15, 0.85); backdrop-filter: blur(12px);
+      display: flex; flex-direction: column; justify-content: center; padding: 16px;
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+    .viewer-modal.open { opacity: 1; pointer-events: auto; }
+    .viewer-box {
+      background: var(--card); border: 1px solid var(--border); border-radius: 20px;
+      padding: 14px; display: flex; flex-direction: column; gap: 12px;
+      transform: translateY(24px) scale(0.95);
+      transition: transform 0.3s var(--ease);
+      max-height: 88vh;
+    }
+    .viewer-modal.open .viewer-box { transform: translateY(0) scale(1); }
+    .viewer-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .viewer-title { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .viewer-close {
+      background: var(--surface); color: #fff; border: none; padding: 7px 13px; border-radius: 9px; font-weight: 600;
+    }
+    .viewer-stage {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      overflow: auto; max-height: 70vh; border-radius: 12px;
+    }
+    .viewer-stage img, .viewer-stage video { max-width: 100%; max-height: 66vh; border-radius: 12px; }
+    .viewer-text {
+      width: 100%; background: #070b14; color: #e2e8f0; padding: 12px; border-radius: 10px;
+      font-family: ui-monospace, Consolas, monospace; font-size: 12px; line-height: 1.5;
+      white-space: pre-wrap; word-break: break-word; max-height: 62vh; overflow: auto;
+    }
+    .audio-card {
+      width: 100%; background: var(--surface); border-radius: 14px; padding: 20px 14px;
+      display: flex; flex-direction: column; align-items: center; gap: 14px;
+    }
+    .eq-bars { display: flex; align-items: flex-end; gap: 5px; height: 34px; }
+    .eq-bars span {
+      width: 5px; height: 100%; border-radius: 99px;
+      background: linear-gradient(180deg, #f472b6, #8b5cf6);
+      animation: eqBar 0.9s ease-in-out infinite;
+    }
+    .eq-bars span:nth-child(2) { animation-delay: 0.15s; }
+    .eq-bars span:nth-child(3) { animation-delay: 0.3s; }
+    .eq-bars span:nth-child(4) { animation-delay: 0.45s; }
+    .eq-bars span:nth-child(5) { animation-delay: 0.2s; }
+    audio { width: 100%; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="brand">
+      <div class="logo">T</div>
+      <div>
+        <div class="title">TetraDrop</div>
+        <div class="sub" id="pcName">Подключено к ПК</div>
+      </div>
+    </div>
+    <div class="head-right">
+      <button id="soundToggle" class="sound-toggle" title="Звук">🔊</button>
+      <span class="status-pill"><span class="status-dot"></span>Онлайн</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title"><span>📤 Отправить на ПК</span></div>
+    <label class="upload-btn" for="fileInput">
+      <span>Выбрать фото, видео или файлы</span>
+      <span class="upload-hint">Оригинальное качество • без сжатия</span>
+    </label>
+    <input id="fileInput" type="file" multiple />
+
+    <div class="prog-wrap" id="progWrap">
+      <div class="prog-meta">
+        <span id="progName">Отправка...</span>
+        <span id="progPct">0%</span>
+      </div>
+      <div class="prog-track"><div class="prog-fill" id="progFill"></div></div>
+    </div>
+    <div class="toast" id="uploadToast"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">
+      <span>📥 Файлы с компьютера</span>
+      <a id="zipAllBtn" class="zip-all-btn" href="#">Скачать всё (.zip)</a>
+    </div>
+    <div class="file-list" id="sharedList">
+      <div class="empty">Пока ничего не добавлено на ПК</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title"><span>💬 Чат и ссылки</span></div>
+    <div class="chat-list" id="chatList"></div>
+    <div class="chat-compose">
+      <input id="noteInput" type="text" placeholder="Ссылка или сообщение на ПК..." />
+      <button class="btn-send" id="sendNoteBtn">Отправить</button>
+    </div>
+  </div>
+
+  <!-- Универсальный просмотрщик -->
+  <div class="viewer-modal" id="viewerModal">
+    <div class="viewer-box">
+      <div class="viewer-top">
+        <span class="viewer-title" id="viewerTitle">Просмотр</span>
+        <button class="viewer-close" id="closeViewerBtn">Закрыть</button>
+      </div>
+      <div class="viewer-stage" id="viewerStage"></div>
+    </div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    const token = params.get('t') || '';
+    const q = token ? ('?t=' + encodeURIComponent(token)) : '';
+    const amp = token ? ('&t=' + encodeURIComponent(token)) : '';
+
+    const TEXT_EXTS = ['.txt','.md','.log','.json','.csv','.xml','.ini','.yaml','.yml','.py','.go','.js','.ts','.html','.css','.bat','.ps1','.sql'];
+    let soundOn = localStorage.getItem('td-mob-sound') !== '0';
+    const seenShared = new Set();
+    const seenMsgs = new Set();
+    let firstLoad = true;
+
+    document.getElementById('zipAllBtn').href = '/api/download-all' + q;
+    const soundBtn = document.getElementById('soundToggle');
+    soundBtn.textContent = soundOn ? '🔊' : '🔇';
+    soundBtn.onclick = () => {
+      soundOn = !soundOn;
+      localStorage.setItem('td-mob-sound', soundOn ? '1' : '0');
+      soundBtn.textContent = soundOn ? '🔊' : '🔇';
+      if (soundOn) playSoftChime('pop');
+    };
+
+    function playSoftChime(type) {
+      if (!soundOn) return;
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const now = ctx.currentTime;
+        const notes = type === 'done' ? [587.33, 880, 1174.66] : [659.25, 987.77];
+        notes.forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + i * 0.08);
+          gain.gain.setValueAtTime(0.0001, now + i * 0.08);
+          gain.gain.exponentialRampToValueAtTime(0.06, now + i * 0.08 + 0.025);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.08 + 0.35);
+          osc.connect(gain); gain.connect(ctx.destination);
+          osc.start(now + i * 0.08); osc.stop(now + i * 0.08 + 0.38);
+        });
+      } catch (_) {}
+    }
+
+    function fmtBytes(b) {
+      if (b < 1024) return b + ' Б';
+      if (b < 1048576) return (b / 1024).toFixed(1) + ' КБ';
+      if (b < 1073741824) return (b / 1048576).toFixed(1) + ' МБ';
+      return (b / 1073741824).toFixed(2) + ' ГБ';
+    }
+
+    function isTextFile(name) {
+      const low = (name || '').toLowerCase();
+      return TEXT_EXTS.some((e) => low.endsWith(e));
+    }
+
+    function showToast(msg, ok) {
+      const t = document.getElementById('uploadToast');
+      t.textContent = msg;
+      t.className = 'toast ' + (ok ? 'ok' : 'err');
+      setTimeout(() => { t.className = 'toast'; }, 4000);
+    }
+
+    async function copyText(txt, btn) {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(txt);
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = txt; document.body.appendChild(ta); ta.select();
+          document.execCommand('copy'); ta.remove();
+        }
+        const old = btn.textContent;
+        btn.textContent = 'Скопировано ✓';
+        setTimeout(() => (btn.textContent = old), 1300);
+      } catch (_) {}
+    }
+
+    async function openViewer(item) {
+      const modal = document.getElementById('viewerModal');
+      const stage = document.getElementById('viewerStage');
+      const url = `/api/stream?id=${encodeURIComponent(item.id)}${amp}`;
+
+      if (item.category === 'pdf') {
+        window.open(url, '_blank');
+        return;
+      }
+
+      document.getElementById('viewerTitle').textContent = item.name;
+      stage.innerHTML = '';
+
+      if (item.category === 'image') {
+        const img = document.createElement('img');
+        img.src = url;
+        stage.appendChild(img);
+      } else if (item.category === 'video') {
+        const v = document.createElement('video');
+        v.src = url; v.controls = true; v.playsInline = true; v.autoplay = true;
+        stage.appendChild(v);
+      } else if (item.category === 'audio') {
+        const card = document.createElement('div');
+        card.className = 'audio-card';
+        card.innerHTML = `<div class="eq-bars"><span></span><span></span><span></span><span></span><span></span></div>`;
+        const au = document.createElement('audio');
+        au.src = url; au.controls = true; au.autoplay = true;
+        card.appendChild(au);
+        stage.appendChild(card);
+      } else if (isTextFile(item.name)) {
+        const pre = document.createElement('pre');
+        pre.className = 'viewer-text';
+        pre.textContent = 'Загрузка текста...';
+        stage.appendChild(pre);
+        try {
+          const r = await fetch(url);
+          const txt = await r.text();
+          pre.textContent = txt.length > 150000 ? txt.slice(0, 150000) + '\n\n... (показаны первые 150 КБ)' : txt;
+        } catch (e) {
+          pre.textContent = 'Не удалось загрузить файл.';
+        }
+      }
+      modal.classList.add('open');
+    }
+
+    function closeViewer() {
+      const stage = document.getElementById('viewerStage');
+      stage.querySelectorAll('video, audio').forEach((m) => {
+        m.pause(); m.removeAttribute('src'); m.load();
+      });
+      document.getElementById('viewerModal').classList.remove('open');
+      setTimeout(() => { stage.innerHTML = ''; }, 280);
+    }
+
+    document.getElementById('closeViewerBtn').addEventListener('click', closeViewer);
+    document.getElementById('viewerModal').addEventListener('click', (e) => {
+      if (e.target === document.getElementById('viewerModal')) closeViewer();
+    });
+
+    document.getElementById('fileInput').addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+
+      const wrap = document.getElementById('progWrap');
+      const fill = document.getElementById('progFill');
+      const pct = document.getElementById('progPct');
+      const nameEl = document.getElementById('progName');
+      wrap.classList.add('active');
+
+      let sent = 0;
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        nameEl.textContent = `(${i + 1}/${files.length}) ${file.name}`;
+        try {
+          await uploadOne(file, (p) => {
+            fill.style.width = p + '%';
+            pct.textContent = p + '%';
+          });
+          sent++;
+        } catch (err) {
+          showToast('Ошибка: ' + err, false);
+        }
+      }
+
+      wrap.classList.remove('active');
+      setTimeout(() => { fill.style.width = '0%'; }, 300);
+      e.target.value = '';
+      if (sent > 0) {
+        playSoftChime('done');
+        showToast(`Отправлено файлов: ${sent}`, true);
+      }
+    });
+
+    function uploadOne(file, onProg) {
+      return new Promise((resolve, reject) => {
+        const fd = new FormData();
+        fd.append('file', file, file.name);
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', '/api/upload' + q);
+        xhr.upload.onprogress = (ev) => {
+          if (ev.lengthComputable) onProg(Math.round((ev.loaded / ev.total) * 100));
+        };
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) resolve();
+          else reject(xhr.responseText || ('HTTP ' + xhr.status));
+        };
+        xhr.onerror = () => reject('Сеть разорвана');
+        xhr.send(fd);
+      });
+    }
+
+    let lastSharedHash = '';
+    let lastMsgHash = '';
+
+    async function refreshState() {
+      try {
+        const res = await fetch('/api/state' + q);
+        if (!res.ok) return;
+        const data = await res.json();
+        document.getElementById('pcName').textContent = 'ПК: ' + (data.pcName || 'Windows');
+
+        const shared = data.shared || [];
+        const sHash = JSON.stringify(shared);
+        if (sHash !== lastSharedHash) {
+          lastSharedHash = sHash;
+          document.getElementById('zipAllBtn').style.display = shared.length > 1 ? 'inline-block' : 'none';
+          const list = document.getElementById('sharedList');
+          list.innerHTML = '';
+
+          if (!shared.length) {
+            list.innerHTML = '<div class="empty">Пока ничего не добавлено на ПК</div>';
+          } else {
+            shared.forEach((f) => {
+              const isNew = !firstLoad && !seenShared.has(f.id);
+              seenShared.add(f.id);
+
+              const row = document.createElement('div');
+              row.className = 'file-item' + (isNew ? ' is-new' : '');
+
+              const canPreview = !f.isDir && (['image', 'video', 'audio', 'pdf'].includes(f.category) || isTextFile(f.name));
+              const thumb = document.createElement('div');
+              thumb.className = `thumb cat-${f.category || 'other'}` + (canPreview ? ' tap' : '');
+              if (f.category === 'image') {
+                const img = document.createElement('img');
+                img.src = `/api/preview?id=${encodeURIComponent(f.id)}${amp}`;
+                thumb.appendChild(img);
+              } else {
+                thumb.textContent = f.isDir ? 'ZIP' : (f.ext || 'FILE');
+              }
+              if (canPreview) thumb.onclick = () => openViewer(f);
+
+              const meta = document.createElement('div');
+              meta.className = 'file-meta';
+              const nm = document.createElement('div');
+              nm.className = 'file-name';
+              nm.textContent = f.name + (f.isDir ? '.zip' : '');
+              const sz = document.createElement('div');
+              sz.className = 'file-size';
+              sz.textContent = f.isDir ? `Папка (${f.fileCount} ф.) • ${fmtBytes(f.size)}` : fmtBytes(f.size);
+              meta.appendChild(nm); meta.appendChild(sz);
+
+              const btns = document.createElement('div');
+              btns.className = 'file-btns';
+              if (canPreview) {
+                const wBtn = document.createElement('button');
+                wBtn.className = 'watch-btn';
+                wBtn.textContent = f.category === 'audio' ? 'Слушать' : (f.category === 'pdf' || isTextFile(f.name) ? 'Открыть' : 'Смотреть');
+                wBtn.onclick = () => openViewer(f);
+                btns.appendChild(wBtn);
+              }
+
+              const dl = document.createElement('a');
+              dl.className = 'dl-btn';
+              dl.textContent = 'Скачать';
+              dl.href = `/api/download?id=${encodeURIComponent(f.id)}${amp}`;
+              btns.appendChild(dl);
+
+              row.appendChild(thumb); row.appendChild(meta); row.appendChild(btns);
+              list.appendChild(row);
+            });
+          }
+        }
+
+        const msgs = data.messages || [];
+        const mHash = JSON.stringify(msgs);
+        if (mHash !== lastMsgHash) {
+          lastMsgHash = mHash;
+          const chat = document.getElementById('chatList');
+          chat.innerHTML = '';
+          let gotNewFromPC = false;
+          if (!msgs.length) {
+            chat.innerHTML = '<div class="empty">Скиньте сюда ссылку или заметку</div>';
+          } else {
+            msgs.forEach((m) => {
+              const isNew = !firstLoad && !seenMsgs.has(m.id);
+              if (isNew && m.sender === 'pc') gotNewFromPC = true;
+              seenMsgs.add(m.id);
+
+              const card = document.createElement('div');
+              card.className = `msg ${m.sender}` + (isNew ? ' is-new' : '');
+              const head = document.createElement('div');
+              head.className = 'msg-head';
+              head.innerHTML = `<span>${m.sender === 'pc' ? '💻 ПК' : '📱 ' + m.device}</span><span>${m.time}</span>`;
+              const body = document.createElement('div');
+              body.className = 'msg-text';
+              body.textContent = m.text;
+              const cp = document.createElement('button');
+              cp.className = 'msg-copy';
+              cp.textContent = 'Копировать';
+              cp.onclick = () => copyText(m.text, cp);
+              card.appendChild(head); card.appendChild(body); card.appendChild(cp);
+              chat.appendChild(card);
+            });
+            chat.scrollTop = chat.scrollHeight;
+            if (gotNewFromPC) playSoftChime('pop');
+          }
+        }
+        firstLoad = false;
+      } catch (_) {}
+    }
+
+    const sendMsg = async () => {
+      const inp = document.getElementById('noteInput');
+      const txt = inp.value.trim();
+      if (!txt) return;
+      const res = await fetch('/api/text' + q, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: txt }),
+      });
+      if (res.ok) {
+        inp.value = '';
+        playSoftChime('pop');
+        refreshState();
+      }
+    };
+    document.getElementById('sendNoteBtn').addEventListener('click', sendMsg);
+    document.getElementById('noteInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') sendMsg();
+    });
+
+    refreshState();
+    setInterval(refreshState, 2000);
+  </script>
+</body>
+</html>
