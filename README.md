@@ -14,6 +14,13 @@
 
 </div>
 
+<img width="924" height="631" alt="TetraDrop_5vX0V9NZlL" src="https://github.com/user-attachments/assets/6600340c-9d5b-478e-b01f-80323da6adf1" />
+
+<img width="1080" height="2091" alt="IMG_20261123_030210" src="https://github.com/user-attachments/assets/b6af9e31-6f59-437b-bc00-9f332b215f28" />
+
+<img width="1080" height="2086" alt="IMG_20261123_030219" src="https://github.com/user-attachments/assets/19310e3b-790b-4939-be03-75130ed746dc" />
+
+
 ---
 
 ## ✨ О программе
