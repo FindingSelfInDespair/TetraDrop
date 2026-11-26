@@ -1,6 +1,7 @@
 import './style.css';
 import {
   GetState,
+  RefreshNetworks,
   SetWindowTheme,
   OpenURL,
   OpenSaveFolder,
@@ -10,12 +11,15 @@ import {
   PickFilesToShare,
   PickFolderToShare,
   AddSharedPaths,
+  AddClipboardImage,
   RemoveSharedFile,
   ClearSharedFiles,
   RenameReceivedFile,
   DeleteReceivedFile,
+  ReshareReceivedFile,
   SendChatMessage,
   ClearChat,
+  ClearLogs,
   SelectNetworkIP,
   RegenerateToken,
   SetOptions,
@@ -28,6 +32,7 @@ const TEXT_EXTS = ['.txt', '.md', '.log', '.json', '.csv', '.xml', '.ini', '.yam
 
 const SVG = {
   open: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>`,
+  share: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>`,
   edit: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`,
   trash: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`,
   close: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
@@ -41,6 +46,8 @@ let editingId = null;
 let confirmDeleteId = null;
 let hideBannerTimer = null;
 let previewFilePath = '';
+let previewFileId = '';
+let logsHydrated = false;
 
 let lastSharedKey = '';
 let lastReceivedKey = '';
@@ -48,6 +55,8 @@ let lastChatKey = '';
 let lastNetKey = '';
 let firstRender = true;
 const seenIds = new Set();
+const renderedShared = new Map();
+const renderedReceived = new Map();
 
 function isTextFile(name) {
   const low = (name || '').toLowerCase();
@@ -62,18 +71,23 @@ function fmtBytes(b) {
 }
 
 const SoundFX = {
+  ctx: null,
   play(kind) {
     if (!appState || !appState.soundEnabled) return;
     try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const now = ctx.currentTime;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!this.ctx) this.ctx = new AC();
+      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+
+      const now = this.ctx.currentTime;
       let notes = [659.25, 987.77];
       if (kind === 'file') notes = [587.33, 880, 1174.66];
       if (kind === 'tap') notes = [523.25, 659.25];
 
       notes.forEach((freq, idx) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
         osc.type = 'sine';
         const t0 = now + idx * 0.075;
         osc.frequency.setValueAtTime(freq, t0);
@@ -81,7 +95,7 @@ const SoundFX = {
         gain.gain.exponentialRampToValueAtTime(kind === 'tap' ? 0.035 : 0.06, t0 + 0.025);
         gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.36);
         osc.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(this.ctx.destination);
         osc.start(t0);
         osc.stop(t0 + 0.38);
       });
@@ -89,16 +103,57 @@ const SoundFX = {
   },
 };
 
-function showToast(title, body) {
+function showToast(title, body, isErr = false) {
   const stack = el('toastStack');
   const item = document.createElement('div');
-  item.className = 'toast-item';
-  item.innerHTML = `<strong>${escapeHtml(title)}</strong><span>${escapeHtml(body)}</span>`;
+  item.className = 'toast-item' + (isErr ? ' err' : '');
+  const s = document.createElement('strong');
+  s.textContent = title;
+  const p = document.createElement('span');
+  p.textContent = body;
+  item.append(s, p);
   stack.appendChild(item);
   setTimeout(() => {
     item.classList.add('hiding');
     setTimeout(() => item.remove(), 260);
   }, 3300);
+}
+
+async function copyToClipboard(txt) {
+  try {
+    await navigator.clipboard.writeText(txt);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function appendTextWithLinks(container, text) {
+  const re = /(https?:\/\/[^\s<>"'`]+)/g;
+  let last = 0;
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    if (m.index > last) {
+      container.appendChild(document.createTextNode(text.slice(last, m.index)));
+    }
+    const rawUrl = m[0];
+    const cleanUrl = rawUrl.replace(/[),.!?;:]+$/, '');
+    const trail = rawUrl.slice(cleanUrl.length);
+    const a = document.createElement('a');
+    a.className = 'chat-link';
+    a.href = '#';
+    a.textContent = cleanUrl;
+    a.onclick = (e) => {
+      e.preventDefault();
+      OpenURL(cleanUrl);
+    };
+    container.appendChild(a);
+    if (trail) container.appendChild(document.createTextNode(trail));
+    last = re.lastIndex;
+  }
+  if (last < text.length) {
+    container.appendChild(document.createTextNode(text.slice(last)));
+  }
 }
 
 function applyTheme(theme) {
@@ -144,19 +199,27 @@ function setWorkspaceTab(tab) {
   }
 }
 
-function appendLog(text, level = 'info') {
+function appendLog(text, level = 'info', explicitTime = null) {
   const box = el('proLogBox');
   const line = document.createElement('div');
   line.className = `log-line log-${level}`;
-  const time = new Date().toLocaleTimeString('ru-RU', { hour12: false });
+  const time = explicitTime || new Date().toLocaleTimeString('ru-RU', { hour12: false });
   line.textContent = `[${time}] ${text}`;
   box.appendChild(line);
+  while (box.children.length > 300) {
+    box.firstChild.remove();
+  }
   box.scrollTop = box.scrollHeight;
 }
 
 function mediaURL(id) {
   if (!appState) return '';
   return `${appState.localBaseURL}/local/media?id=${encodeURIComponent(id)}&k=${encodeURIComponent(appState.localKey)}`;
+}
+
+function thumbURL(id) {
+  if (!appState) return '';
+  return `${appState.localBaseURL}/local/thumb?id=${encodeURIComponent(id)}&k=${encodeURIComponent(appState.localKey)}`;
 }
 
 function createThumb(item, pathForModal) {
@@ -166,7 +229,9 @@ function createThumb(item, pathForModal) {
 
   if (cat === 'image') {
     const img = document.createElement('img');
-    img.src = mediaURL(item.id);
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.src = thumbURL(item.id);
     thumb.appendChild(img);
   } else if (cat === 'video') {
     const vid = document.createElement('video');
@@ -192,8 +257,26 @@ function createThumb(item, pathForModal) {
   return thumb;
 }
 
+function releaseMediaIn(container) {
+  if (!container) return;
+  container.querySelectorAll('video, audio').forEach((m) => {
+    m.pause();
+    m.removeAttribute('src');
+    m.load();
+  });
+}
+
+async function releaseFileHandles(id, rowEl) {
+  if (previewFileId === id && el('previewModal').classList.contains('is-open')) {
+    closePreviewModal();
+  }
+  if (rowEl) releaseMediaIn(rowEl);
+  await new Promise((r) => setTimeout(r, 40));
+}
+
 async function openPreviewModal(item, sysPath) {
   previewFilePath = sysPath;
+  previewFileId = item.id;
   el('previewTitle').textContent = item.name;
   const stage = el('previewStage');
   stage.innerHTML = '';
@@ -235,9 +318,11 @@ async function openPreviewModal(item, sysPath) {
     pre.textContent = 'Загрузка содержимого...';
     stage.appendChild(pre);
     try {
-      const resp = await fetch(url);
+      const resp = await fetch(url, { headers: { Range: 'bytes=0-262143' } });
       const txt = await resp.text();
-      pre.textContent = txt.length > 250000 ? txt.slice(0, 250000) + '\n\n... (показаны первые 250 КБ)' : txt;
+      const truncated = resp.status === 206 || txt.length > 250000;
+      const viewTxt = txt.length > 250000 ? txt.slice(0, 250000) : txt;
+      pre.textContent = truncated ? viewTxt + '\n\n... (показаны первые 250 КБ)' : viewTxt;
     } catch (_) {
       pre.textContent = 'Не удалось прочитать файл.';
     }
@@ -257,25 +342,170 @@ async function openPreviewModal(item, sysPath) {
 function closePreviewModal() {
   const modal = el('previewModal');
   const stage = el('previewStage');
-  stage.querySelectorAll('video, audio').forEach((m) => {
-    m.pause();
-    m.removeAttribute('src');
-    m.load();
-  });
+  releaseMediaIn(stage);
+  previewFileId = '';
   modal.classList.remove('is-open');
   setTimeout(() => { stage.innerHTML = ''; }, 240);
+}
+
+function buildSharedRow(f, isNew) {
+  const row = document.createElement('div');
+  row.className = 'item-row' + (isNew ? ' is-new' : '');
+  row.dataset.id = f.id;
+  row.appendChild(createThumb(f, f.path));
+
+  const info = document.createElement('div');
+  info.className = 'item-info';
+  info.innerHTML = `
+    <div class="item-name">${escapeHtml(f.name)}${f.isDir ? ' (ZIP)' : ''}</div>
+    <div class="item-sub">${f.isDir ? `${f.fileCount} файл(ов) • ` : ''}${fmtBytes(f.size)}</div>
+  `;
+
+  const acts = document.createElement('div');
+  acts.className = 'row-actions always';
+  const del = document.createElement('button');
+  del.className = 'act-btn danger';
+  del.innerHTML = SVG.close;
+  del.title = 'Убрать';
+  del.onclick = async () => {
+    releaseMediaIn(row);
+    renderState(await RemoveSharedFile(f.id));
+  };
+  acts.appendChild(del);
+
+  row.append(info, acts);
+  return row;
+}
+
+function updateReceivedRowControls(row, f) {
+  const info = row.querySelector('.item-info');
+  const existingControls = row.querySelector('.row-actions, .del-confirm');
+  if (existingControls) existingControls.remove();
+
+  info.innerHTML = '';
+  if (editingId === f.id) {
+    const inp = document.createElement('input');
+    inp.className = 'rename-input';
+    inp.value = f.name;
+    let submitting = false;
+
+    const commitRename = async () => {
+      if (submitting) return;
+      submitting = true;
+      const val = inp.value;
+      editingId = null;
+      await releaseFileHandles(f.id, row);
+      renderState(await RenameReceivedFile(f.id, val));
+    };
+
+    const cancelRename = () => {
+      if (submitting) return;
+      submitting = true;
+      editingId = null;
+      renderState(appState);
+    };
+
+    inp.onkeydown = async (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        await commitRename();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        cancelRename();
+      }
+    };
+    inp.onblur = () => cancelRename();
+    info.appendChild(inp);
+    setTimeout(() => { inp.focus(); inp.select(); }, 10);
+  } else {
+    info.innerHTML = `
+      <div class="item-name">${escapeHtml(f.name)}</div>
+      <div class="item-sub">${fmtBytes(f.size)} • ${f.receivedAt}</div>
+    `;
+  }
+
+  if (confirmDeleteId === f.id) {
+    const wrap = document.createElement('div');
+    wrap.className = 'del-confirm';
+
+    const b1 = document.createElement('button');
+    b1.className = 'del-pill list';
+    b1.textContent = 'Из списка';
+    b1.onclick = async () => {
+      confirmDeleteId = null;
+      releaseMediaIn(row);
+      renderState(await DeleteReceivedFile(f.id, false));
+    };
+
+    const b2 = document.createElement('button');
+    b2.className = 'del-pill disk';
+    b2.textContent = 'С диска';
+    b2.onclick = async () => {
+      confirmDeleteId = null;
+      await releaseFileHandles(f.id, row);
+      renderState(await DeleteReceivedFile(f.id, true));
+    };
+
+    const b3 = document.createElement('button');
+    b3.className = 'del-pill cancel';
+    b3.innerHTML = SVG.close;
+    b3.onclick = () => { confirmDeleteId = null; renderState(appState); };
+
+    wrap.append(b1, b2, b3);
+    row.appendChild(wrap);
+  } else {
+    const acts = document.createElement('div');
+    acts.className = 'row-actions';
+
+    const openBtn = document.createElement('button');
+    openBtn.className = 'act-btn';
+    openBtn.title = 'Открыть в Windows';
+    openBtn.innerHTML = SVG.open;
+    openBtn.onclick = () => OpenFileInSystem(f.path);
+
+    const shareBtn = document.createElement('button');
+    shareBtn.className = 'act-btn';
+    shareBtn.title = 'Отправить обратно на телефон';
+    shareBtn.innerHTML = SVG.share;
+    shareBtn.onclick = async () => {
+      SoundFX.play('tap');
+      renderState(await ReshareReceivedFile(f.id));
+      showToast('Добавлено на телефон', f.name);
+    };
+
+    const renBtn = document.createElement('button');
+    renBtn.className = 'act-btn';
+    renBtn.title = 'Переименовать';
+    renBtn.innerHTML = SVG.edit;
+    renBtn.onclick = () => { editingId = f.id; confirmDeleteId = null; renderState(appState); };
+
+    const delBtn = document.createElement('button');
+    delBtn.className = 'act-btn danger';
+    delBtn.title = 'Удалить';
+    delBtn.innerHTML = SVG.trash;
+    delBtn.onclick = () => { confirmDeleteId = f.id; editingId = null; renderState(appState); };
+
+    acts.append(openBtn, shareBtn, renBtn, delBtn);
+    row.appendChild(acts);
+  }
 }
 
 function renderState(s) {
   if (!s) return;
   appState = s;
 
+  if (!logsHydrated && s.logs && s.logs.length) {
+    logsHydrated = true;
+    const box = el('proLogBox');
+    box.innerHTML = '';
+    s.logs.forEach((l) => appendLog(l.text, l.level, l.time));
+  }
+
   if (el('qrImg').src !== s.qrBase64) el('qrImg').src = s.qrBase64;
   el('qrUrlText').textContent = s.url;
   if (el('qrZoomImg').src !== s.qrBase64) el('qrZoomImg').src = s.qrBase64;
   el('qrZoomUrl').textContent = s.url;
 
-  // Статус подключения телефона + луч сканера
   const chip = el('connStatusChip');
   const beam = el('qrBeam');
   if (s.connectedCount > 0) {
@@ -301,7 +531,7 @@ function renderState(s) {
   el('persistTokenToggle').checked = s.persistToken;
   el('trayToggle').checked = s.minimizeToTray;
 
-  // Сети в Профи (красивые карточки вместо <select>)
+  // Сети в Профи
   const netKey = JSON.stringify(s.networks) + s.selectedIP;
   if (netKey !== lastNetKey) {
     lastNetKey = netKey;
@@ -322,143 +552,111 @@ function renderState(s) {
     });
   }
 
-  // На телефон
-  const sharedKey = JSON.stringify(s.shared || []);
+  // На телефон (точечное обновление DOM без моргания миниатюр)
+  const shared = s.shared || [];
+  const sharedKey = JSON.stringify(shared);
   if (sharedKey !== lastSharedKey) {
     lastSharedKey = sharedKey;
     const sharedBox = el('sharedList');
-    sharedBox.innerHTML = '';
-    el('clearSharedBtn').classList.toggle('hidden', !(s.shared && s.shared.length));
+    el('clearSharedBtn').classList.toggle('hidden', !shared.length);
 
-    if (!s.shared || !s.shared.length) {
+    if (!shared.length) {
+      renderedShared.forEach((entry) => releaseMediaIn(entry.node));
+      renderedShared.clear();
       sharedBox.innerHTML = '<div class="empty-drop">Перетащите сюда файлы или папки, чтобы скачать их с телефона</div>';
     } else {
-      s.shared.forEach((f) => {
-        const isNew = !firstRender && !seenIds.has(f.id);
-        seenIds.add(f.id);
+      const emptyEl = sharedBox.querySelector('.empty-drop');
+      if (emptyEl) emptyEl.remove();
 
-        const row = document.createElement('div');
-        row.className = 'item-row' + (isNew ? ' is-new' : '');
-        row.appendChild(createThumb(f, f.path));
+      const nextIds = new Set(shared.map((x) => x.id));
+      for (const [id, entry] of renderedShared.entries()) {
+        if (!nextIds.has(id)) {
+          releaseMediaIn(entry.node);
+          entry.node.remove();
+          renderedShared.delete(id);
+        }
+      }
 
-        const info = document.createElement('div');
-        info.className = 'item-info';
-        info.innerHTML = `
-          <div class="item-name">${escapeHtml(f.name)}${f.isDir ? ' (ZIP)' : ''}</div>
-          <div class="item-sub">${f.isDir ? `${f.fileCount} файл(ов) • ` : ''}${fmtBytes(f.size)}</div>
-        `;
-
-        const acts = document.createElement('div');
-        acts.className = 'row-actions always';
-        const del = document.createElement('button');
-        del.className = 'act-btn danger';
-        del.innerHTML = SVG.close;
-        del.title = 'Убрать';
-        del.onclick = async () => renderState(await RemoveSharedFile(f.id));
-        acts.appendChild(del);
-
-        row.append(info, acts);
-        sharedBox.appendChild(row);
+      shared.forEach((f, idx) => {
+        const sig = `${f.name}|${f.size}|${f.fileCount}|${f.path}`;
+        const existing = renderedShared.get(f.id);
+        let node;
+        if (existing && existing.sig === sig) {
+          node = existing.node;
+        } else {
+          const isNew = !firstRender && !seenIds.has(f.id);
+          seenIds.add(f.id);
+          node = buildSharedRow(f, isNew);
+          if (existing) {
+            releaseMediaIn(existing.node);
+            existing.node.replaceWith(node);
+          }
+          renderedShared.set(f.id, { sig, node });
+        }
+        if (sharedBox.children[idx] !== node) {
+          sharedBox.insertBefore(node, sharedBox.children[idx] || null);
+        }
       });
     }
   }
 
-  // Получено с телефона
-  const recKey = JSON.stringify(s.received || []) + '|' + editingId + '|' + confirmDeleteId;
+  // Получено с телефона (миниатюры не пересоздаются при переименовании/подтверждении удаления)
+  const received = s.received || [];
+  const recKey = JSON.stringify(received) + '|' + editingId + '|' + confirmDeleteId;
   if (recKey !== lastReceivedKey) {
     lastReceivedKey = recKey;
     const recBox = el('receivedList');
-    recBox.innerHTML = '';
 
-    if (!s.received || !s.received.length) {
+    if (!received.length) {
+      renderedReceived.forEach((entry) => releaseMediaIn(entry.node));
+      renderedReceived.clear();
       recBox.innerHTML = '<div class="empty-msg">Файлы, отправленные с телефона, появятся здесь</div>';
     } else {
-      s.received.forEach((f) => {
-        const isNew = !firstRender && !seenIds.has(f.id);
-        seenIds.add(f.id);
+      const emptyEl = recBox.querySelector('.empty-msg');
+      if (emptyEl) emptyEl.remove();
 
-        const row = document.createElement('div');
-        row.className = 'item-row' + (isNew ? ' is-new' : '');
-        row.appendChild(createThumb(f, f.path));
+      const nextIds = new Set(received.map((x) => x.id));
+      for (const [id, entry] of renderedReceived.entries()) {
+        if (!nextIds.has(id)) {
+          releaseMediaIn(entry.node);
+          entry.node.remove();
+          renderedReceived.delete(id);
+        }
+      }
 
-        const info = document.createElement('div');
-        info.className = 'item-info';
+      received.forEach((f, idx) => {
+        const fileSig = `${f.name}|${f.size}|${f.path}|${f.category}`;
+        const modeSig = `${editingId === f.id ? 'E' : ''}:${confirmDeleteId === f.id ? 'D' : ''}`;
+        const existing = renderedReceived.get(f.id);
+        let row;
 
-        if (editingId === f.id) {
-          const inp = document.createElement('input');
-          inp.className = 'rename-input';
-          inp.value = f.name;
-          inp.onkeydown = async (e) => {
-            if (e.key === 'Enter') {
-              editingId = null;
-              renderState(await RenameReceivedFile(f.id, inp.value));
-            } else if (e.key === 'Escape') {
-              editingId = null;
-              renderState(appState);
-            }
-          };
-          inp.onblur = () => {
-            editingId = null;
-            renderState(appState);
-          };
-          info.appendChild(inp);
-          setTimeout(() => { inp.focus(); inp.select(); }, 10);
+        if (existing && existing.fileSig === fileSig) {
+          row = existing.node;
+          if (existing.modeSig !== modeSig) {
+            updateReceivedRowControls(row, f);
+            existing.modeSig = modeSig;
+          }
         } else {
-          info.innerHTML = `
-            <div class="item-name">${escapeHtml(f.name)}</div>
-            <div class="item-sub">${fmtBytes(f.size)} • ${f.receivedAt}</div>
-          `;
+          const isNew = !firstRender && !seenIds.has(f.id);
+          seenIds.add(f.id);
+          row = document.createElement('div');
+          row.className = 'item-row' + (isNew ? ' is-new' : '');
+          row.dataset.id = f.id;
+          row.appendChild(createThumb(f, f.path));
+          const info = document.createElement('div');
+          info.className = 'item-info';
+          row.appendChild(info);
+          updateReceivedRowControls(row, f);
+          if (existing) {
+            releaseMediaIn(existing.node);
+            existing.node.replaceWith(row);
+          }
+          renderedReceived.set(f.id, { fileSig, modeSig, node: row });
         }
 
-        row.appendChild(info);
-
-        if (confirmDeleteId === f.id) {
-          const wrap = document.createElement('div');
-          wrap.className = 'del-confirm';
-          const b1 = document.createElement('button');
-          b1.className = 'del-pill list';
-          b1.textContent = 'Из списка';
-          b1.onclick = async () => { confirmDeleteId = null; renderState(await DeleteReceivedFile(f.id, false)); };
-
-          const b2 = document.createElement('button');
-          b2.className = 'del-pill disk';
-          b2.textContent = 'С диска';
-          b2.onclick = async () => { confirmDeleteId = null; renderState(await DeleteReceivedFile(f.id, true)); };
-
-          const b3 = document.createElement('button');
-          b3.className = 'del-pill cancel';
-          b3.innerHTML = SVG.close;
-          b3.onclick = () => { confirmDeleteId = null; renderState(appState); };
-
-          wrap.append(b1, b2, b3);
-          row.appendChild(wrap);
-        } else {
-          const acts = document.createElement('div');
-          acts.className = 'row-actions';
-
-          const openBtn = document.createElement('button');
-          openBtn.className = 'act-btn';
-          openBtn.title = 'Открыть в Windows';
-          openBtn.innerHTML = SVG.open;
-          openBtn.onclick = () => OpenFileInSystem(f.path);
-
-          const renBtn = document.createElement('button');
-          renBtn.className = 'act-btn';
-          renBtn.title = 'Переименовать';
-          renBtn.innerHTML = SVG.edit;
-          renBtn.onclick = () => { editingId = f.id; confirmDeleteId = null; renderState(appState); };
-
-          const delBtn = document.createElement('button');
-          delBtn.className = 'act-btn danger';
-          delBtn.title = 'Удалить';
-          delBtn.innerHTML = SVG.trash;
-          delBtn.onclick = () => { confirmDeleteId = f.id; editingId = null; renderState(appState); };
-
-          acts.append(openBtn, renBtn, delBtn);
-          row.appendChild(acts);
+        if (recBox.children[idx] !== row) {
+          recBox.insertBefore(row, recBox.children[idx] || null);
         }
-
-        recBox.appendChild(row);
       });
     }
   }
@@ -486,21 +684,22 @@ function renderState(s) {
 
         const head = document.createElement('div');
         head.className = 'chat-msg-head';
-        head.innerHTML = `<span>${m.sender === 'pc' ? 'Компьютер' : escapeHtml(m.device)}</span><span>${m.time}</span>`;
+        head.innerHTML = `<span>${m.sender === 'pc' ? 'Компьютер' : escapeHtml(m.device)}</span><span>${escapeHtml(m.time)}</span>`;
 
         const row = document.createElement('div');
         row.className = 'chat-msg-row';
         const txt = document.createElement('div');
         txt.className = 'chat-txt';
-        txt.textContent = m.text;
+        appendTextWithLinks(txt, m.text);
 
         const cp = document.createElement('button');
         cp.className = 'btn-inline';
         cp.textContent = 'Копировать';
         cp.onclick = async () => {
-          await navigator.clipboard.writeText(m.text);
-          cp.textContent = 'Готово';
-          setTimeout(() => (cp.textContent = 'Копировать'), 1100);
+          if (await copyToClipboard(m.text)) {
+            cp.textContent = 'Готово';
+            setTimeout(() => (cp.textContent = 'Копировать'), 1100);
+          }
         };
 
         row.append(txt, cp);
@@ -524,7 +723,10 @@ function escapeHtml(str) {
 }
 
 EventsOn('drop:state-updated', (s) => renderState(s));
-EventsOn('drop:log', (ev) => appendLog(ev.text, ev.level));
+EventsOn('drop:log', (ev) => {
+  logsHydrated = true;
+  appendLog(ev.text, ev.level, ev.time);
+});
 EventsOn('drop:notify', (ev) => {
   SoundFX.play(ev.kind === 'chat' ? 'chat' : 'file');
   showToast(ev.title, ev.body);
@@ -532,6 +734,12 @@ EventsOn('drop:notify', (ev) => {
 EventsOn('drop:transfer-progress', (ev) => {
   const banner = el('liveTransferBanner');
   const fill = el('liveTransferFill');
+  if (ev.percent < 0) {
+    clearTimeout(hideBannerTimer);
+    banner.classList.add('hidden');
+    fill.style.width = '0%';
+    return;
+  }
   if (ev.percent >= 100) {
     fill.style.width = '100%';
     clearTimeout(hideBannerTimer);
@@ -547,23 +755,68 @@ EventsOn('drop:transfer-progress', (ev) => {
 });
 
 let dragCounter = 0;
+function hasDragFiles(e) {
+  const types = e.dataTransfer && e.dataTransfer.types;
+  return types && Array.from(types).includes('Files');
+}
+function resetDragOverlay() {
+  dragCounter = 0;
+  el('dragOverlay').classList.remove('is-open');
+}
+
 window.addEventListener('dragenter', (e) => {
+  if (!hasDragFiles(e)) return;
   e.preventDefault();
   dragCounter++;
   el('dragOverlay').classList.add('is-open');
 });
-window.addEventListener('dragleave', () => {
+window.addEventListener('dragleave', (e) => {
+  if (dragCounter <= 0) return;
   dragCounter--;
-  if (dragCounter <= 0) {
-    dragCounter = 0;
-    el('dragOverlay').classList.remove('is-open');
-  }
+  if (dragCounter <= 0) resetDragOverlay();
 });
-window.addEventListener('dragover', (e) => e.preventDefault());
+window.addEventListener('dragover', (e) => {
+  if (hasDragFiles(e)) e.preventDefault();
+});
 window.addEventListener('drop', (e) => {
   e.preventDefault();
-  dragCounter = 0;
-  el('dragOverlay').classList.remove('is-open');
+  resetDragOverlay();
+});
+window.addEventListener('blur', resetDragOverlay);
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    resetDragOverlay();
+    if (el('qrZoomModal').classList.contains('is-open')) {
+      el('qrZoomModal').classList.remove('is-open');
+    }
+    if (el('previewModal').classList.contains('is-open')) {
+      closePreviewModal();
+    }
+  }
+});
+
+window.addEventListener('paste', (e) => {
+  const items = e.clipboardData && e.clipboardData.items;
+  if (!items) return;
+  for (const it of items) {
+    if (it.kind === 'file' && it.type.startsWith('image/')) {
+      const file = it.getAsFile();
+      if (!file) continue;
+      e.preventDefault();
+      const reader = new FileReader();
+      reader.onload = async () => {
+        if (typeof reader.result === 'string') {
+          setWorkspaceTab('files');
+          SoundFX.play('tap');
+          renderState(await AddClipboardImage(reader.result));
+          showToast('Скриншот из буфера', 'Добавлен для отправки на телефон');
+        }
+      };
+      reader.readAsDataURL(file);
+      return;
+    }
+  }
 });
 
 window.addEventListener('DOMContentLoaded', async () => {
@@ -571,8 +824,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   setMode(currentMode);
 
   OnFileDrop((x, y, paths) => {
-    dragCounter = 0;
-    el('dragOverlay').classList.remove('is-open');
+    resetDragOverlay();
     if (paths && paths.length > 0) {
       setWorkspaceTab('files');
       SoundFX.play('tap');
@@ -591,7 +843,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   el('refreshNetBtn').addEventListener('click', async () => {
     const btn = el('refreshNetBtn');
     btn.classList.add('spinning');
-    renderState(await GetState());
+    renderState(await RefreshNetworks());
     setTimeout(() => btn.classList.remove('spinning'), 650);
   });
 
@@ -615,19 +867,22 @@ window.addEventListener('DOMContentLoaded', async () => {
   });
 
   el('copyUrlBtn').addEventListener('click', async () => {
-    await navigator.clipboard.writeText(el('qrUrlText').textContent);
-    el('copyUrlBtn').textContent = 'Готово';
-    setTimeout(() => (el('copyUrlBtn').textContent = 'Копировать'), 1200);
+    if (await copyToClipboard(el('qrUrlText').textContent)) {
+      el('copyUrlBtn').textContent = 'Готово';
+      setTimeout(() => (el('copyUrlBtn').textContent = 'Копировать'), 1200);
+    }
   });
 
   el('pickFilesBtn').addEventListener('click', async () => {
+    const prevCount = (appState && appState.shared) ? appState.shared.length : 0;
     const res = await PickFilesToShare();
-    if (res) SoundFX.play('tap');
+    if (res && res.shared && res.shared.length > prevCount) SoundFX.play('tap');
     renderState(res);
   });
   el('pickFolderBtn').addEventListener('click', async () => {
+    const prevCount = (appState && appState.shared) ? appState.shared.length : 0;
     const res = await PickFolderToShare();
-    if (res) SoundFX.play('tap');
+    if (res && res.shared && res.shared.length > prevCount) SoundFX.play('tap');
     renderState(res);
   });
   el('clearSharedBtn').addEventListener('click', async () => renderState(await ClearSharedFiles()));
@@ -652,7 +907,9 @@ window.addEventListener('DOMContentLoaded', async () => {
       SoundFX.play('tap');
       showToast('Брандмауэр', 'Правило доступа добавлено');
     } catch (e) {
-      appendLog('Ошибка настройки брандмауэра: ' + e, 'err');
+      const msg = String(e || 'Не удалось настроить');
+      appendLog('Ошибка настройки брандмауэра: ' + msg, 'err');
+      showToast('Брандмауэр', msg, true);
     }
   });
 
@@ -669,9 +926,11 @@ window.addEventListener('DOMContentLoaded', async () => {
   el('trayToggle').addEventListener('change', syncOpts);
 
   el('regenTokenBtn').addEventListener('click', async () => renderState(await RegenerateToken()));
-  el('clearLogBtn').addEventListener('click', () => (el('proLogBox').innerHTML = ''));
+  el('clearLogBtn').addEventListener('click', async () => {
+    el('proLogBox').innerHTML = '';
+    await ClearLogs();
+  });
   el('authorLink').addEventListener('click', () => OpenURL('https://github.com/FindingSelfInDespair'));
 
-  appendLog('TetraDrop 1.0.0 запущен', 'info');
   renderState(await GetState());
 });

@@ -1,5 +1,21 @@
 export namespace main {
 	
+	export class LogEntry {
+	    time: string;
+	    text: string;
+	    level: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LogEntry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.time = source["time"];
+	        this.text = source["text"];
+	        this.level = source["level"];
+	    }
+	}
 	export class ChatMessage {
 	    id: string;
 	    sender: string;
@@ -104,6 +120,7 @@ export namespace main {
 	    shared: SharedItem[];
 	    received: ReceivedFile[];
 	    messages: ChatMessage[];
+	    logs: LogEntry[];
 	    connectedCount: number;
 	    connectedLabel: string;
 	
@@ -130,6 +147,7 @@ export namespace main {
 	        this.shared = this.convertValues(source["shared"], SharedItem);
 	        this.received = this.convertValues(source["received"], ReceivedFile);
 	        this.messages = this.convertValues(source["messages"], ChatMessage);
+	        this.logs = this.convertValues(source["logs"], LogEntry);
 	        this.connectedCount = source["connectedCount"];
 	        this.connectedLabel = source["connectedLabel"];
 	    }
@@ -152,6 +170,7 @@ export namespace main {
 		    return a;
 		}
 	}
+	
 	
 	
 	

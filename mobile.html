@@ -8,7 +8,7 @@
     :root {
       --bg: #0a0e17; --card: rgba(19, 27, 46, 0.88); --surface: #1b253d;
       --border: rgba(255,255,255,0.09); --text: #f8fafc; --sec: #94a3b8;
-      --accent: #3b82f6; --accent2: #6366f1; --ok: #10b981; --err: #f43f5e;
+      --accent: #3b82f6; --accent2: #6366f1; --ok: #10b981; --warn: #f59e0b; --err: #f43f5e;
       --ease: cubic-bezier(0.22, 1, 0.36, 1);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -70,11 +70,21 @@
       display: inline-flex; align-items: center; gap: 6px;
       font-size: 11.5px; font-weight: 600; padding: 5px 10px; border-radius: 999px;
       background: rgba(16,185,129,0.14); color: var(--ok); border: 1px solid rgba(16,185,129,0.3);
+      transition: all 0.25s;
     }
+    .status-pill.warn { background: rgba(245,158,11,0.14); color: var(--warn); border-color: rgba(245,158,11,0.3); }
+    .status-pill.err  { background: rgba(244,63,94,0.14); color: var(--err); border-color: rgba(244,63,94,0.3); }
     .status-dot {
-      width: 7px; height: 7px; border-radius: 50%; background: var(--ok);
+      width: 7px; height: 7px; border-radius: 50%; background: currentColor;
       animation: pulseOnline 1.8s infinite;
     }
+
+    .auth-banner {
+      display: none; margin-bottom: 14px; padding: 12px 14px; border-radius: 14px;
+      background: rgba(244,63,94,0.15); border: 1px solid rgba(244,63,94,0.35);
+      color: #fecdd3; font-size: 13px; line-height: 1.45;
+    }
+    .auth-banner.show { display: block; }
 
     .card {
       background: var(--card); border: 1px solid var(--border);
@@ -99,6 +109,7 @@
       font-size: 15px; font-weight: 600; cursor: pointer; text-align: center; padding: 16px;
       transition: transform 0.18s var(--ease), background 0.2s, border-color 0.2s;
     }
+    .upload-btn.dragover { background: rgba(59,130,246,0.22); border-color: var(--accent); transform: scale(0.985); }
     .upload-btn:active { transform: scale(0.96); background: rgba(59,130,246,0.18); border-color: var(--accent); }
     .upload-hint { font-size: 12px; color: var(--sec); font-weight: 400; }
     #fileInput { display: none; }
@@ -107,8 +118,14 @@
       overflow: hidden; max-height: 0; opacity: 0; margin-top: 0;
       transition: max-height 0.35s var(--ease), opacity 0.25s ease, margin-top 0.25s ease;
     }
-    .prog-wrap.active { max-height: 60px; opacity: 1; margin-top: 12px; }
-    .prog-meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--sec); margin-bottom: 6px; }
+    .prog-wrap.active { max-height: 76px; opacity: 1; margin-top: 12px; }
+    .prog-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--sec); margin-bottom: 6px; }
+    .prog-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .prog-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .cancel-upload-btn {
+      background: rgba(244,63,94,0.18); color: #fda4af; border: none;
+      padding: 3px 8px; border-radius: 7px; font-size: 11px; font-weight: 600; cursor: pointer;
+    }
     .prog-track { height: 8px; background: var(--surface); border-radius: 999px; overflow: hidden; }
     .prog-fill {
       height: 100%; width: 0%; border-radius: 999px;
@@ -186,6 +203,7 @@
     .msg.phone { background: rgba(59,130,246,0.2); border-bottom-right-radius: 4px; align-self: flex-end; max-width: 90%; }
     .msg-head { display: flex; justify-content: space-between; gap: 10px; font-size: 10.5px; color: var(--sec); }
     .msg-text { word-break: break-word; }
+    .chat-link { color: #93c5fd; text-decoration: underline; word-break: break-all; }
     .msg-copy {
       align-self: flex-start; font-size: 11px; background: rgba(255,255,255,0.08);
       border: none; color: var(--text); padding: 4px 9px; border-radius: 7px; cursor: pointer;
@@ -207,7 +225,7 @@
     }
     .btn-send:active { transform: scale(0.94); }
 
-    /* Плавный универсальный просмотрщик (фото, видео, аудио, текст) */
+    /* Просмотрщик */
     .viewer-modal {
       position: fixed; inset: 0; z-index: 99;
       background: rgba(5, 8, 15, 0.85); backdrop-filter: blur(12px);
@@ -267,13 +285,17 @@
     </div>
     <div class="head-right">
       <button id="soundToggle" class="sound-toggle" title="Звук">🔊</button>
-      <span class="status-pill"><span class="status-dot"></span>Онлайн</span>
+      <span class="status-pill" id="statusPill"><span class="status-dot"></span><span id="statusText">Онлайн</span></span>
     </div>
+  </div>
+
+  <div class="auth-banner" id="authBanner">
+    Сессия отключена или QR-код на ПК был сброшен. Отсканируйте новый QR-код на экране компьютера.
   </div>
 
   <div class="card">
     <div class="card-title"><span>📤 Отправить на ПК</span></div>
-    <label class="upload-btn" for="fileInput">
+    <label class="upload-btn" id="uploadDropZone" for="fileInput">
       <span>Выбрать фото, видео или файлы</span>
       <span class="upload-hint">Оригинальное качество • без сжатия</span>
     </label>
@@ -281,8 +303,11 @@
 
     <div class="prog-wrap" id="progWrap">
       <div class="prog-meta">
-        <span id="progName">Отправка...</span>
-        <span id="progPct">0%</span>
+        <span class="prog-name" id="progName">Отправка...</span>
+        <div class="prog-right">
+          <span id="progPct">0%</span>
+          <button type="button" class="cancel-upload-btn" id="cancelUploadBtn">Отмена</button>
+        </div>
       </div>
       <div class="prog-track"><div class="prog-fill" id="progFill"></div></div>
     </div>
@@ -321,7 +346,17 @@
 
   <script>
     const params = new URLSearchParams(location.search);
-    const token = params.get('t') || '';
+    const urlToken = params.get('t') || '';
+    if (urlToken) {
+      try {
+        sessionStorage.setItem('td_t', urlToken);
+        history.replaceState(null, '', location.pathname);
+      } catch (_) {}
+    }
+    let token = urlToken;
+    if (!token) {
+      try { token = sessionStorage.getItem('td_t') || ''; } catch (_) {}
+    }
     const q = token ? ('?t=' + encodeURIComponent(token)) : '';
     const amp = token ? ('&t=' + encodeURIComponent(token)) : '';
 
@@ -329,7 +364,12 @@
     let soundOn = localStorage.getItem('td-mob-sound') !== '0';
     const seenShared = new Set();
     const seenMsgs = new Set();
+    const renderedShared = new Map();
     let firstLoad = true;
+    let audioCtx = null;
+    let activeXhr = null;
+    let uploadCancelled = false;
+    let evtSource = null;
 
     document.getElementById('zipAllBtn').href = '/api/download-all' + q;
     const soundBtn = document.getElementById('soundToggle');
@@ -344,21 +384,30 @@
     function playSoftChime(type) {
       if (!soundOn) return;
       try {
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const now = ctx.currentTime;
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        if (!audioCtx) audioCtx = new AC();
+        if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+        const now = audioCtx.currentTime;
         const notes = type === 'done' ? [587.33, 880, 1174.66] : [659.25, 987.77];
         notes.forEach((freq, i) => {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
           osc.type = 'sine';
           osc.frequency.setValueAtTime(freq, now + i * 0.08);
           gain.gain.setValueAtTime(0.0001, now + i * 0.08);
           gain.gain.exponentialRampToValueAtTime(0.06, now + i * 0.08 + 0.025);
           gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.08 + 0.35);
-          osc.connect(gain); gain.connect(ctx.destination);
+          osc.connect(gain); gain.connect(audioCtx.destination);
           osc.start(now + i * 0.08); osc.stop(now + i * 0.08 + 0.38);
         });
       } catch (_) {}
+    }
+
+    function setConnectionStatus(kind, label) {
+      const pill = document.getElementById('statusPill');
+      pill.className = 'status-pill' + (kind ? ' ' + kind : '');
+      document.getElementById('statusText').textContent = label;
     }
 
     function fmtBytes(b) {
@@ -373,11 +422,39 @@
       return TEXT_EXTS.some((e) => low.endsWith(e));
     }
 
+    function appendTextWithLinks(container, text) {
+      const re = /(https?:\/\/[^\s<>"'`]+)/g;
+      let last = 0;
+      let m;
+      while ((m = re.exec(text)) !== null) {
+        if (m.index > last) {
+          container.appendChild(document.createTextNode(text.slice(last, m.index)));
+        }
+        const rawUrl = m[0];
+        const cleanUrl = rawUrl.replace(/[),.!?;:]+$/, '');
+        const trail = rawUrl.slice(cleanUrl.length);
+        const a = document.createElement('a');
+        a.className = 'chat-link';
+        a.href = cleanUrl;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.textContent = cleanUrl;
+        container.appendChild(a);
+        if (trail) container.appendChild(document.createTextNode(trail));
+        last = re.lastIndex;
+      }
+      if (last < text.length) {
+        container.appendChild(document.createTextNode(text.slice(last)));
+      }
+    }
+
+    let toastTimer = null;
     function showToast(msg, ok) {
       const t = document.getElementById('uploadToast');
       t.textContent = msg;
       t.className = 'toast ' + (ok ? 'ok' : 'err');
-      setTimeout(() => { t.className = 'toast'; }, 4000);
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { t.className = 'toast'; }, 4000);
     }
 
     async function copyText(txt, btn) {
@@ -430,9 +507,11 @@
         pre.textContent = 'Загрузка текста...';
         stage.appendChild(pre);
         try {
-          const r = await fetch(url);
+          const r = await fetch(url, { headers: { Range: 'bytes=0-262143' } });
           const txt = await r.text();
-          pre.textContent = txt.length > 150000 ? txt.slice(0, 150000) + '\n\n... (показаны первые 150 КБ)' : txt;
+          const truncated = r.status === 206 || txt.length > 150000;
+          const viewTxt = txt.length > 150000 ? txt.slice(0, 150000) : txt;
+          pre.textContent = truncated ? viewTxt + '\n\n... (показано начало файла)' : viewTxt;
         } catch (e) {
           pre.textContent = 'Не удалось загрузить файл.';
         }
@@ -453,9 +532,12 @@
     document.getElementById('viewerModal').addEventListener('click', (e) => {
       if (e.target === document.getElementById('viewerModal')) closeViewer();
     });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeViewer();
+    });
 
-    document.getElementById('fileInput').addEventListener('change', async (e) => {
-      const files = Array.from(e.target.files || []);
+    async function handleUploadFiles(fileList) {
+      const files = Array.from(fileList || []);
       if (!files.length) return;
 
       const wrap = document.getElementById('progWrap');
@@ -463,28 +545,84 @@
       const pct = document.getElementById('progPct');
       const nameEl = document.getElementById('progName');
       wrap.classList.add('active');
+      uploadCancelled = false;
+
+      let wakeLock = null;
+      try {
+        if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
+      } catch (_) {}
 
       let sent = 0;
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        nameEl.textContent = `(${i + 1}/${files.length}) ${file.name}`;
-        try {
-          await uploadOne(file, (p) => {
-            fill.style.width = p + '%';
-            pct.textContent = p + '%';
-          });
-          sent++;
-        } catch (err) {
-          showToast('Ошибка: ' + err, false);
+      try {
+        for (let i = 0; i < files.length; i++) {
+          if (uploadCancelled) break;
+          const file = files[i];
+          nameEl.textContent = `(${i + 1}/${files.length}) ${file.name}`;
+          fill.style.width = '0%';
+          pct.textContent = '0%';
+          try {
+            await uploadOne(file, (p) => {
+              fill.style.width = p + '%';
+              pct.textContent = p + '%';
+            });
+            sent++;
+          } catch (err) {
+            if (uploadCancelled) break;
+            showToast('Ошибка: ' + err, false);
+          }
         }
+      } finally {
+        activeXhr = null;
+        if (wakeLock) { try { await wakeLock.release(); } catch (_) {} }
       }
 
       wrap.classList.remove('active');
       setTimeout(() => { fill.style.width = '0%'; }, 300);
-      e.target.value = '';
-      if (sent > 0) {
+      if (uploadCancelled) {
+        showToast('Отправка отменена', false);
+      } else if (sent > 0) {
         playSoftChime('done');
         showToast(`Отправлено файлов: ${sent}`, true);
+      }
+    }
+
+    document.getElementById('cancelUploadBtn').addEventListener('click', () => {
+      uploadCancelled = true;
+      if (activeXhr) activeXhr.abort();
+    });
+
+    document.getElementById('fileInput').addEventListener('change', async (e) => {
+      await handleUploadFiles(e.target.files);
+      e.target.value = '';
+    });
+
+    const dropZone = document.getElementById('uploadDropZone');
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('dragover');
+    });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+        handleUploadFiles(e.dataTransfer.files);
+      }
+    });
+
+    window.addEventListener('paste', (e) => {
+      const items = e.clipboardData && e.clipboardData.items;
+      if (!items) return;
+      const files = [];
+      for (const it of items) {
+        if (it.kind === 'file') {
+          const f = it.getAsFile();
+          if (f) files.push(f);
+        }
+      }
+      if (files.length) {
+        e.preventDefault();
+        handleUploadFiles(files);
       }
     });
 
@@ -493,6 +631,7 @@
         const fd = new FormData();
         fd.append('file', file, file.name);
         const xhr = new XMLHttpRequest();
+        activeXhr = xhr;
         xhr.open('POST', '/api/upload' + q);
         xhr.upload.onprogress = (ev) => {
           if (ev.lengthComputable) onProg(Math.round((ev.loaded / ev.total) * 100));
@@ -502,8 +641,58 @@
           else reject(xhr.responseText || ('HTTP ' + xhr.status));
         };
         xhr.onerror = () => reject('Сеть разорвана');
+        xhr.onabort = () => reject('Отменено');
         xhr.send(fd);
       });
+    }
+
+    function buildSharedRow(f, isNew) {
+      const row = document.createElement('div');
+      row.className = 'file-item' + (isNew ? ' is-new' : '');
+      row.dataset.id = f.id;
+
+      const canPreview = !f.isDir && (['image', 'video', 'audio', 'pdf'].includes(f.category) || isTextFile(f.name));
+      const thumb = document.createElement('div');
+      thumb.className = `thumb cat-${f.category || 'other'}` + (canPreview ? ' tap' : '');
+      if (f.category === 'image') {
+        const img = document.createElement('img');
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.src = `/api/thumb?id=${encodeURIComponent(f.id)}${amp}`;
+        thumb.appendChild(img);
+      } else {
+        thumb.textContent = f.isDir ? 'ZIP' : (f.ext || 'FILE');
+      }
+      if (canPreview) thumb.onclick = () => openViewer(f);
+
+      const meta = document.createElement('div');
+      meta.className = 'file-meta';
+      const nm = document.createElement('div');
+      nm.className = 'file-name';
+      nm.textContent = f.name + (f.isDir ? '.zip' : '');
+      const sz = document.createElement('div');
+      sz.className = 'file-size';
+      sz.textContent = f.isDir ? `Папка (${f.fileCount} ф.) • ${fmtBytes(f.size)}` : fmtBytes(f.size);
+      meta.appendChild(nm); meta.appendChild(sz);
+
+      const btns = document.createElement('div');
+      btns.className = 'file-btns';
+      if (canPreview) {
+        const wBtn = document.createElement('button');
+        wBtn.className = 'watch-btn';
+        wBtn.textContent = f.category === 'audio' ? 'Слушать' : (f.category === 'pdf' || isTextFile(f.name) ? 'Открыть' : 'Смотреть');
+        wBtn.onclick = () => openViewer(f);
+        btns.appendChild(wBtn);
+      }
+
+      const dl = document.createElement('a');
+      dl.className = 'dl-btn';
+      dl.textContent = 'Скачать';
+      dl.href = `/api/download?id=${encodeURIComponent(f.id)}${amp}`;
+      btns.appendChild(dl);
+
+      row.appendChild(thumb); row.appendChild(meta); row.appendChild(btns);
+      return row;
     }
 
     let lastSharedHash = '';
@@ -512,7 +701,16 @@
     async function refreshState() {
       try {
         const res = await fetch('/api/state' + q);
+        if (res.status === 403) {
+          document.getElementById('authBanner').classList.add('show');
+          setConnectionStatus('err', 'Нет доступа');
+          if (evtSource) { evtSource.close(); evtSource = null; }
+          return;
+        }
         if (!res.ok) return;
+
+        document.getElementById('authBanner').classList.remove('show');
+        setConnectionStatus('', 'Онлайн');
         const data = await res.json();
         document.getElementById('pcName').textContent = 'ПК: ' + (data.pcName || 'Windows');
 
@@ -522,58 +720,38 @@
           lastSharedHash = sHash;
           document.getElementById('zipAllBtn').style.display = shared.length > 1 ? 'inline-block' : 'none';
           const list = document.getElementById('sharedList');
-          list.innerHTML = '';
 
           if (!shared.length) {
+            renderedShared.clear();
             list.innerHTML = '<div class="empty">Пока ничего не добавлено на ПК</div>';
           } else {
-            shared.forEach((f) => {
-              const isNew = !firstLoad && !seenShared.has(f.id);
-              seenShared.add(f.id);
+            const emptyEl = list.querySelector('.empty');
+            if (emptyEl) emptyEl.remove();
 
-              const row = document.createElement('div');
-              row.className = 'file-item' + (isNew ? ' is-new' : '');
+            const nextIds = new Set(shared.map((x) => x.id));
+            for (const [id, entry] of renderedShared.entries()) {
+              if (!nextIds.has(id)) {
+                entry.node.remove();
+                renderedShared.delete(id);
+              }
+            }
 
-              const canPreview = !f.isDir && (['image', 'video', 'audio', 'pdf'].includes(f.category) || isTextFile(f.name));
-              const thumb = document.createElement('div');
-              thumb.className = `thumb cat-${f.category || 'other'}` + (canPreview ? ' tap' : '');
-              if (f.category === 'image') {
-                const img = document.createElement('img');
-                img.src = `/api/preview?id=${encodeURIComponent(f.id)}${amp}`;
-                thumb.appendChild(img);
+            shared.forEach((f, idx) => {
+              const sig = `${f.name}|${f.size}|${f.fileCount}`;
+              const existing = renderedShared.get(f.id);
+              let node;
+              if (existing && existing.sig === sig) {
+                node = existing.node;
               } else {
-                thumb.textContent = f.isDir ? 'ZIP' : (f.ext || 'FILE');
+                const isNew = !firstLoad && !seenShared.has(f.id);
+                seenShared.add(f.id);
+                node = buildSharedRow(f, isNew);
+                if (existing) existing.node.replaceWith(node);
+                renderedShared.set(f.id, { sig, node });
               }
-              if (canPreview) thumb.onclick = () => openViewer(f);
-
-              const meta = document.createElement('div');
-              meta.className = 'file-meta';
-              const nm = document.createElement('div');
-              nm.className = 'file-name';
-              nm.textContent = f.name + (f.isDir ? '.zip' : '');
-              const sz = document.createElement('div');
-              sz.className = 'file-size';
-              sz.textContent = f.isDir ? `Папка (${f.fileCount} ф.) • ${fmtBytes(f.size)}` : fmtBytes(f.size);
-              meta.appendChild(nm); meta.appendChild(sz);
-
-              const btns = document.createElement('div');
-              btns.className = 'file-btns';
-              if (canPreview) {
-                const wBtn = document.createElement('button');
-                wBtn.className = 'watch-btn';
-                wBtn.textContent = f.category === 'audio' ? 'Слушать' : (f.category === 'pdf' || isTextFile(f.name) ? 'Открыть' : 'Смотреть');
-                wBtn.onclick = () => openViewer(f);
-                btns.appendChild(wBtn);
+              if (list.children[idx] !== node) {
+                list.insertBefore(node, list.children[idx] || null);
               }
-
-              const dl = document.createElement('a');
-              dl.className = 'dl-btn';
-              dl.textContent = 'Скачать';
-              dl.href = `/api/download?id=${encodeURIComponent(f.id)}${amp}`;
-              btns.appendChild(dl);
-
-              row.appendChild(thumb); row.appendChild(meta); row.appendChild(btns);
-              list.appendChild(row);
             });
           }
         }
@@ -583,37 +761,73 @@
         if (mHash !== lastMsgHash) {
           lastMsgHash = mHash;
           const chat = document.getElementById('chatList');
-          chat.innerHTML = '';
+          const nearBottom = (chat.scrollHeight - chat.scrollTop - chat.clientHeight) < 60;
           let gotNewFromPC = false;
+
           if (!msgs.length) {
+            seenMsgs.clear();
             chat.innerHTML = '<div class="empty">Скиньте сюда ссылку или заметку</div>';
           } else {
+            const emptyEl = chat.querySelector('.empty');
+            if (emptyEl) emptyEl.remove();
+
+            const currentIds = new Set(msgs.map((m) => m.id));
+            let needRebuild = false;
+            for (const id of seenMsgs) {
+              if (!currentIds.has(id)) { needRebuild = true; break; }
+            }
+            if (needRebuild) {
+              chat.innerHTML = '';
+              seenMsgs.clear();
+            }
+
             msgs.forEach((m) => {
-              const isNew = !firstLoad && !seenMsgs.has(m.id);
+              if (seenMsgs.has(m.id)) return;
+              const isNew = !firstLoad;
               if (isNew && m.sender === 'pc') gotNewFromPC = true;
               seenMsgs.add(m.id);
 
               const card = document.createElement('div');
               card.className = `msg ${m.sender}` + (isNew ? ' is-new' : '');
+
               const head = document.createElement('div');
               head.className = 'msg-head';
-              head.innerHTML = `<span>${m.sender === 'pc' ? '💻 ПК' : '📱 ' + m.device}</span><span>${m.time}</span>`;
+              const who = document.createElement('span');
+              who.textContent = m.sender === 'pc' ? '💻 ПК' : '📱 ' + m.device;
+              const tm = document.createElement('span');
+              tm.textContent = m.time;
+              head.appendChild(who);
+              head.appendChild(tm);
+
               const body = document.createElement('div');
               body.className = 'msg-text';
-              body.textContent = m.text;
+              appendTextWithLinks(body, m.text);
+
               const cp = document.createElement('button');
               cp.className = 'msg-copy';
               cp.textContent = 'Копировать';
               cp.onclick = () => copyText(m.text, cp);
+
               card.appendChild(head); card.appendChild(body); card.appendChild(cp);
               chat.appendChild(card);
             });
-            chat.scrollTop = chat.scrollHeight;
+
+            if (firstLoad || nearBottom) chat.scrollTop = chat.scrollHeight;
             if (gotNewFromPC) playSoftChime('pop');
           }
         }
         firstLoad = false;
-      } catch (_) {}
+      } catch (_) {
+        setConnectionStatus('warn', 'Сеть...');
+      }
+    }
+
+    function startEvents() {
+      if (evtSource) evtSource.close();
+      evtSource = new EventSource('/api/events' + q);
+      evtSource.addEventListener('update', () => refreshState());
+      evtSource.onopen = () => setConnectionStatus('', 'Онлайн');
+      evtSource.onerror = () => setConnectionStatus('warn', 'Переподключение...');
     }
 
     const sendMsg = async () => {
@@ -637,7 +851,8 @@
     });
 
     refreshState();
-    setInterval(refreshState, 2000);
+    startEvents();
+    setInterval(refreshState, 15000);
   </script>
 </body>
 </html>

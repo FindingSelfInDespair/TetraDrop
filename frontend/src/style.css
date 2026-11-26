@@ -568,3 +568,7 @@ html, body {
 .toast-item.hiding { opacity: 0; transform: translateX(18px); }
 .toast-item strong { display: block; font-size: 12.5px; color: var(--ok); }
 .toast-item span { display: block; font-size: 12px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.chat-link { color: #60a5fa; text-decoration: underline; word-break: break-all; cursor: pointer; }
+[data-theme="light"] .chat-link { color: #2563eb; }
+.toast-item.err { border-left-color: var(--err); }
+.toast-item.err strong { color: var(--err); }

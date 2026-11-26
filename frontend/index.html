@@ -35,7 +35,7 @@
         </div>
         <div class="brand-text">
           <span class="brand-name">TetraDrop</span>
-          <span class="brand-ver">1.0.0</span>
+          <span class="brand-ver">1.0.1</span>
         </div>
       </div>
 
@@ -80,7 +80,6 @@
 
     <!-- ОБЫЧНЫЙ РЕЖИМ -->
     <main id="simpleView" class="view-simple">
-      <!-- Левая панель подключения -->
       <aside class="connect-panel">
         <div id="connStatusChip" class="status-chip waiting">
           <span class="status-dot"></span>
@@ -121,11 +120,9 @@
         </div>
       </aside>
 
-      <!-- Правая рабочая область со вкладками -->
       <section class="workspace-panel">
         <div class="ws-header">
           <div class="ws-tabs" id="wsTabs" data-tab="files">
-            <div class="ws-tab-line"></div>
             <button class="ws-tab active" data-tab="files">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/>
@@ -158,7 +155,6 @@
           </div>
         </div>
 
-        <!-- Вкладка ФАЙЛЫ -->
         <div id="tabFiles" class="ws-body">
           <div class="section-block send-block">
             <div class="sec-head">
@@ -182,7 +178,6 @@
           </div>
         </div>
 
-        <!-- Вкладка ЧАТ -->
         <div id="tabChat" class="ws-body chat-body hidden">
           <div id="chatFeed" class="chat-feed"></div>
           <div class="chat-compose">
