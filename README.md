@@ -10,7 +10,7 @@
 [![Built with](https://img.shields.io/badge/Go%20%2B%20Wails-v2-00ADD8?style=for-the-badge&logo=go)](https://wails.io/)
 [![Release](https://img.shields.io/github/v/release/FindingSelfInDespair/TetraDrop?style=for-the-badge&color=10b981)](https://github.com/FindingSelfInDespair/TetraDrop/releases/latest)
 
-[⬇️ **Скачать TetraDrop.exe (v1.0.0)**](https://github.com/FindingSelfInDespair/TetraDrop/releases/latest)
+[⬇️ **Скачать TetraDrop.exe (v1.0.1)**](https://github.com/FindingSelfInDespair/TetraDrop/releases/latest)
 
 </div>
 
